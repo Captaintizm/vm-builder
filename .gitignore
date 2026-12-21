@@ -1,0 +1,6 @@
+# Runtime logs
+/logs/
+
+# Backup files
+*.bak
+*.bak.*
