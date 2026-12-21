@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# ISO management for Arsenal VM Builder
+# ISO management for VirtualBox VM Builder
 
 # Minimum accepted ISO size: 20 MB.
 MIN_ISO_SIZE=$((20 * 1024 * 1024))

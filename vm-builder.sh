@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ==========================================
-#        ARSENAL VM BUILDER
+#        VIRTUALBOX VM BUILDER
 #        VirtualBox Management Tool
 # ==========================================
 
@@ -26,7 +26,7 @@ main_menu() {
         cat <<'BANNER'
 ╔══════════════════════════════════════════╗
 ║                                          ║
-║            ARSENAL VM BUILDER            ║
+║             VIRTUALBOX VM BUILDER          ║
 ║           VIRTUALBOX MANAGEMENT          ║
 ║                                          ║
 ╠══════════════════════════════════════════╣
@@ -42,7 +42,7 @@ BANNER
 
         if ! read -r -p "Select an option: " choice; then
             printf '\n'
-            info "Exiting Arsenal VM Builder."
+            info "Exiting VirtualBox VM Builder."
             return 0
         fi
 
@@ -67,7 +67,7 @@ BANNER
                 pause
                 ;;
             0)
-                printf '\nExiting Arsenal VM Builder.\n'
+                printf '\nExiting VirtualBox VM Builder.\n'
                 exit 0
                 ;;
             *)
@@ -87,7 +87,7 @@ main() {
         exit 1
     fi
 
-    log INFO "Arsenal VM Builder started"
+    log INFO "VirtualBox VM Builder started"
     main_menu
 }
 

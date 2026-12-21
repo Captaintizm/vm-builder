@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# VM creation module for Arsenal VM Builder
+# VM creation module for VirtualBox VM Builder
 
 choose_os_type() {
     VM_OSTYPE=""

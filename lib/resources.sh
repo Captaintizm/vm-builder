@@ -1,7 +1,7 @@
 
 #!/usr/bin/env bash
 
-# Resource monitoring for Arsenal VM Builder
+# Resource monitoring for VirtualBox VM Builder
 
 # Check whether the host has enough memory to start a VM.
 check_vm_start_memory() {

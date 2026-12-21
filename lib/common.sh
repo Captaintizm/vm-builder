@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Shared functions for Arsenal VM Builder
+# Shared functions for VirtualBox VM Builder
 
 # Colours
 RED='\033[0;31m'

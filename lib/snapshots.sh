@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Snapshot management for Arsenal VM Builder
+# Snapshot management for VirtualBox VM Builder
 
 list_snapshots() {
     select_vm || return
