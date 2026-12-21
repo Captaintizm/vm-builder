@@ -218,7 +218,3 @@ Check for whitespace errors in Git changes:
 ```bash
 git diff --check
 ```
-
-## License
-
-Add your chosen open-source licence here before publishing or distributing the project.
