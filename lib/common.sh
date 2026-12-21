@@ -44,13 +44,36 @@ pause() {
 }
 
 check_dependencies() {
-    if ! command -v VBoxManage >/dev/null 2>&1; then
-        error "VBoxManage was not found. Is VirtualBox installed?"
-        return 1
-    fi
+    local required_command
+    local -a required_commands=(
+        VBoxManage
+        awk
+        grep
+        sed
+        stat
+        file
+        find
+        sort
+        df
+        realpath
+        tr
+        date
+        mkdir
+        dirname
+        cat
+        clear
+        tee
+    )
+    local -a missing_commands=()
 
-    if ! command -v awk >/dev/null 2>&1; then
-        error "Required command not found: awk"
+    for required_command in "${required_commands[@]}"; do
+        if ! command -v "$required_command" >/dev/null 2>&1; then
+            missing_commands+=("$required_command")
+        fi
+    done
+
+    if (( ${#missing_commands[@]} > 0 )); then
+        error "Required commands are missing: ${missing_commands[*]}"
         return 1
     fi
 
@@ -64,6 +87,8 @@ check_vm_directory() {
             return 1
         }
     fi
+
+    return 0
 }
 
 vm_exists() {
@@ -74,8 +99,20 @@ vm_exists() {
 
 get_vm_state() {
     local vm_name="$1"
-    VBoxManage showvminfo "$vm_name" --machinereadable 2>/dev/null |
-        awk -F= '/^VMState=/{gsub(/"/, "", $2); print $2; exit}'
+    local vm_info
+    local state
+
+    # Do not treat a failed VirtualBox query as a valid VM state.
+    if ! vm_info="$(VBoxManage showvminfo "$vm_name" --machinereadable 2>/dev/null)"; then
+        return 1
+    fi
+
+    state="$(printf '%s\n' "$vm_info" |
+        awk -F= '/^VMState=/{gsub(/"/, "", $2); print $2; exit}')"
+
+    [[ -n "$state" ]] || return 1
+
+    printf '%s\n' "$state"
 }
 
 list_vms() {

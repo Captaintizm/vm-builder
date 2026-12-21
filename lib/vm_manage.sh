@@ -4,30 +4,37 @@
 
 select_vm() {
     local vm_name
+    local vm_output
     local i
     local -a vm_list=()
 
     # Clear any previous selection before prompting.
     SELECTED_VM=""
 
+    # Retrieve the registered VM list safely.
+    if ! vm_output="$(VBoxManage list vms)"; then
+        error "Could not retrieve the registered virtual machines."
+        return 1
+    fi
+
     while IFS= read -r vm_name; do
         [[ -n "$vm_name" ]] && vm_list+=("$vm_name")
-    done < <(VBoxManage list vms | sed -E 's/^"([^"]+)".*/\\1/')
+    done < <(printf '%s\n' "$vm_output" | sed -E 's/^"([^"]+)".*/\1/')
 
     if (( ${#vm_list[@]} == 0 )); then
         warning "No virtual machines are registered."
         return 0
     fi
 
-    printf '\\nRegistered virtual machines:\\n\\n'
+    printf '\nRegistered virtual machines:\n\n'
 
     for i in "${!vm_list[@]}"; do
-        printf '  %d. %s\\n' "$((i + 1))" "${vm_list[$i]}"
+        printf '  %d. %s\n' "$((i + 1))" "${vm_list[$i]}"
     done
 
-    printf '\\n'
+    printf '\n'
 
-    read_number "Select VM (1-${#vm_list[@]}): " \\
+    read_number "Select VM (1-${#vm_list[@]}): " \
         1 "${#vm_list[@]}" || return 1
 
     # An empty REPLY means Ctrl+D was pressed.
@@ -35,26 +42,44 @@ select_vm() {
 
     SELECTED_VM="${vm_list[$((REPLY - 1))]}"
 }
+
 show_vm_inventory() {
-    local vm_name vm_state vm_ram vm_cpus vm_os
+    local vm_output
+    local vm_info
+    local vm_name
+    local vm_state
+    local vm_ram
+    local vm_cpus
+    local vm_os
 
     printf '\n%b========== VIRTUAL MACHINES ==========%b\n\n' \
         "$CYAN" "$RESET"
 
-    if ! VBoxManage list vms | grep -q .; then
+    if ! vm_output="$(VBoxManage list vms)"; then
+        error "Could not retrieve the registered virtual machines."
+        return 1
+    fi
+
+    if [[ -z "$vm_output" ]]; then
         warning "No virtual machines registered."
-        return
+        return 0
     fi
 
     while IFS= read -r vm_name; do
         [[ -z "$vm_name" ]] && continue
 
-        vm_state="$(get_vm_state "$vm_name")"
-        vm_ram="$(VBoxManage showvminfo "$vm_name" --machinereadable |
+        if ! vm_info="$(VBoxManage showvminfo "$vm_name" --machinereadable 2>/dev/null)"; then
+            warning "Could not retrieve information for $vm_name."
+            continue
+        fi
+
+        vm_state="$(printf '%s\n' "$vm_info" |
+            awk -F= '/^VMState=/{gsub(/"/,"",$2); print $2; exit}')"
+        vm_ram="$(printf '%s\n' "$vm_info" |
             awk -F= '/^memory=/{gsub(/"/,"",$2); print $2; exit}')"
-        vm_cpus="$(VBoxManage showvminfo "$vm_name" --machinereadable |
+        vm_cpus="$(printf '%s\n' "$vm_info" |
             awk -F= '/^cpus=/{gsub(/"/,"",$2); print $2; exit}')"
-        vm_os="$(VBoxManage showvminfo "$vm_name" --machinereadable |
+        vm_os="$(printf '%s\n' "$vm_info" |
             awk -F= '/^ostype=/{gsub(/"/,"",$2); print $2; exit}')"
 
         printf '%b%s%b\n' "$GREEN" "$vm_name" "$RESET"
@@ -62,10 +87,7 @@ show_vm_inventory() {
         printf '  OS:     %s\n' "${vm_os:-Unknown}"
         printf '  RAM:    %s MB\n' "${vm_ram:-Unknown}"
         printf '  CPUs:   %s\n\n' "${vm_cpus:-Unknown}"
-    done < <(
-        VBoxManage list vms |
-        sed -E 's/^"([^"]+)".*/\1/'
-    )
+    done < <(printf '%s\n' "$vm_output" | sed -E 's/^"([^"]+)".*/\1/')
 }
 
 start_vm() {
@@ -73,16 +95,29 @@ start_vm() {
     [[ -z "$SELECTED_VM" ]] && return 0
 
     local state
-    state="$(get_vm_state "$SELECTED_VM")"
-
-    if [[ "$state" == "running" ]]; then
-        warning "$SELECTED_VM is already running."
-        return
+    if ! state="$(get_vm_state "$SELECTED_VM")"; then
+        error "Could not determine the state of $SELECTED_VM. No action taken."
+        return 1
     fi
 
+    case "$state" in
+        running)
+            warning "$SELECTED_VM is already running."
+            return 0
+            ;;
+        paused)
+            warning "$SELECTED_VM is paused. Resume it instead of starting it."
+            return 0
+            ;;
+        poweroff|saved|aborted)
+            ;;
+        *)
+            error "Unsupported VM state '$state'. No action taken."
+            return 1
+            ;;
+    esac
+
     if ! check_vm_start_memory "$SELECTED_VM"; then
-        # The memory check already reports the reason.
-        # Return safely to the management menu.
         return 0
     fi
 
@@ -94,6 +129,7 @@ start_vm() {
     else
         error "Failed to start $SELECTED_VM."
         log ERROR "Failed to start VM: $SELECTED_VM"
+        return 1
     fi
 }
 
@@ -102,7 +138,10 @@ stop_vm() {
     [[ -z "$SELECTED_VM" ]] && return 0
 
     local state
-    state="$(get_vm_state "$SELECTED_VM")"
+    if ! state="$(get_vm_state "$SELECTED_VM")"; then
+        error "Could not determine the state of $SELECTED_VM. No action taken."
+        return 1
+    fi
 
     if [[ "$state" != "running" ]]; then
         warning "$SELECTED_VM is not running."
@@ -121,6 +160,7 @@ stop_vm() {
     else
         error "Could not send shutdown signal."
         log ERROR "Shutdown request failed: $SELECTED_VM"
+        return 1
     fi
 }
 
@@ -129,7 +169,10 @@ restart_vm() {
     [[ -z "$SELECTED_VM" ]] && return 0
 
     local state
-    state="$(get_vm_state "$SELECTED_VM")"
+    if ! state="$(get_vm_state "$SELECTED_VM")"; then
+        error "Could not determine the state of $SELECTED_VM. No action taken."
+        return 1
+    fi
 
     if [[ "$state" != "running" ]]; then
         warning "$SELECTED_VM is not running."
@@ -146,6 +189,7 @@ restart_vm() {
     else
         error "Failed to restart $SELECTED_VM."
         log ERROR "Reset failed: $SELECTED_VM"
+        return 1
     fi
 }
 
