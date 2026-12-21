@@ -226,6 +226,7 @@ create_vm() {
     local config_dir
     local expected_dir
     local required_command
+    local vm_exists_status
 
     printf '\n%b========== CREATE VIRTUAL MACHINE ==========%b\n\n' \
         "$CYAN" "$RESET"
@@ -252,6 +253,12 @@ create_vm() {
     if vm_exists "$vm_name"; then
         error "A VM named '$vm_name' is already registered."
         return 1
+    else
+        vm_exists_status=$?
+        if (( vm_exists_status == 2 )); then
+            error "Cannot safely check whether the VM name is already registered."
+            return 1
+        fi
     fi
 
     if [[ -z "$VM_BASE_DIR" || ! -d "$VM_BASE_DIR" ]]; then
@@ -473,7 +480,14 @@ create_vm() {
                 error "A VM with this name exists, but its configuration path does not match. It has been left untouched."
             fi
         else
-            log ERROR "VM registration failed without a registered VM: $vm_name"
+            vm_exists_status=$?
+
+            if (( vm_exists_status == 2 )); then
+                error "Could not verify partial registration. No automatic rollback will be attempted."
+                log ERROR "VM registration failed and registration status could not be queried: $vm_name"
+            else
+                log ERROR "VM registration failed without a registered VM: $vm_name"
+            fi
         fi
 
         return 1

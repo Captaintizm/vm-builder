@@ -93,8 +93,18 @@ check_vm_directory() {
 
 vm_exists() {
     local vm_name="$1"
-    VBoxManage list vms |
-        grep -Fq "\"$vm_name\" {"
+    local vm_list
+
+    if ! vm_list="$(VBoxManage list vms 2>/dev/null)"; then
+        error "Could not retrieve the registered virtual machines from VirtualBox."
+        return 2
+    fi
+
+    if grep -Fq -- "\"$vm_name\" {" <<< "$vm_list"; then
+        return 0
+    fi
+
+    return 1
 }
 
 get_vm_state() {
@@ -143,6 +153,38 @@ confirm_action() {
     done
 }
 
+decimal_in_range() {
+    local number="$1"
+    local minimum="$2"
+    local maximum="$3"
+
+    [[ "$number" =~ ^[0-9]+$ ]] || return 1
+
+    while [[ ${#number} -gt 1 && "$number" == 0* ]]; do
+        number="${number#0}"
+    done
+
+    if (( ${#number} < ${#minimum} )); then
+        return 1
+    fi
+
+    if (( ${#number} > ${#maximum} )); then
+        return 1
+    fi
+
+    if (( ${#number} == ${#minimum} )) &&
+       [[ "$number" < "$minimum" ]]; then
+        return 1
+    fi
+
+    if (( ${#number} == ${#maximum} )) &&
+       [[ "$number" > "$maximum" ]]; then
+        return 1
+    fi
+
+    return 0
+}
+
 read_number() {
     local prompt="$1"
     local minimum="$2"
@@ -152,11 +194,40 @@ read_number() {
 
     REPLY=""
 
-    if [[ -n "$default" ]] &&
-       { [[ ! "$default" =~ ^[0-9]+$ ]] ||
-         (( default < minimum || default > maximum )); }; then
-        error "Invalid default value for numeric prompt."
+    if [[ ! "$minimum" =~ ^[0-9]+$ ||
+          ! "$maximum" =~ ^[0-9]+$ ]]; then
+        error "Invalid numeric range."
         return 1
+    fi
+
+    while [[ ${#minimum} -gt 1 && "$minimum" == 0* ]]; do
+        minimum="${minimum#0}"
+    done
+
+    while [[ ${#maximum} -gt 1 && "$maximum" == 0* ]]; do
+        maximum="${maximum#0}"
+    done
+
+    if ! decimal_in_range "$minimum" "$minimum" "$maximum" ||
+       ! decimal_in_range "$maximum" "$minimum" "$maximum"; then
+        error "Invalid numeric range."
+        return 1
+    fi
+
+    if [[ -n "$default" ]]; then
+        if [[ ! "$default" =~ ^[0-9]+$ ]]; then
+            error "Invalid default value for numeric prompt."
+            return 1
+        fi
+
+        while [[ ${#default} -gt 1 && "$default" == 0* ]]; do
+            default="${default#0}"
+        done
+
+        if ! decimal_in_range "$default" "$minimum" "$maximum"; then
+            error "Invalid default value for numeric prompt."
+            return 1
+        fi
     fi
 
     while true; do
@@ -170,8 +241,10 @@ read_number() {
             value="$default"
         fi
 
-        if [[ "$value" =~ ^[0-9]+$ ]] &&
-           (( value >= minimum && value <= maximum )); then
+        if decimal_in_range "$value" "$minimum" "$maximum"; then
+            while [[ ${#value} -gt 1 && "$value" == 0* ]]; do
+                value="${value#0}"
+            done
             REPLY="$value"
             return 0
         fi
