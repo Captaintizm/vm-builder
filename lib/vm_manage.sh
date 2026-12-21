@@ -179,7 +179,10 @@ restart_vm() {
         return
     fi
 
-    if ! confirm_action "Send a restart signal to $SELECTED_VM?"; then
+    warning "This forcibly resets the VM without a graceful shutdown."
+    warning "Unsaved guest data may be lost."
+
+    if ! confirm_action "Force-reset $SELECTED_VM?"; then
         return
     fi
 

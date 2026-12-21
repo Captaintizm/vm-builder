@@ -140,7 +140,7 @@ get_vm_config_file() {
         }'
 }
 
-# Only roll back a registered VM whose configuration is inside its expected folder.
+# Only roll back a registered VM after verifying its exact configuration file.
 rollback_vm_creation() {
     local vm_name="$1"
     local vm_dir="$2"
@@ -148,7 +148,8 @@ rollback_vm_creation() {
     local base_dir
     local canonical_vm_dir
     local config_file
-    local config_dir
+    local canonical_config_file
+    local expected_config_file
 
     warning "Rolling back incomplete VM creation..."
 
@@ -175,11 +176,19 @@ rollback_vm_creation() {
         return 1
     fi
 
-    config_dir="$(realpath -m -- "$(dirname -- "$config_file")")" || return 1
+    # Require the actual registered configuration file to exist.
+    canonical_config_file="$(realpath -e -- "$config_file")" || {
+        error "Registered VM configuration file does not exist. Refusing rollback."
+        log ERROR "Missing rollback configuration for VM: $vm_name"
+        return 1
+    }
 
-    if [[ "$config_dir" != "$canonical_vm_dir" ]]; then
-        error "VM configuration path does not match the expected directory."
-        log ERROR "Rollback path mismatch for VM: $vm_name"
+    expected_config_file="$canonical_vm_dir/$vm_name.vbox"
+
+    if [[ ! -f "$canonical_config_file" ||
+          "$canonical_config_file" != "$expected_config_file" ]]; then
+        error "Registered VM configuration does not match the exact expected file."
+        log ERROR "Rollback configuration mismatch for VM: $vm_name"
         return 1
     fi
 
